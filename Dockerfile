@@ -1,0 +1,17 @@
+FROM golang:1.26.3-bookworm AS build
+WORKDIR /src
+ENV CGO_ENABLED=0
+ENV GOPROXY=https://goproxy.cn,direct
+ENV GOSUMDB=sum.golang.google.cn
+ENV GOTOOLCHAIN=local
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -o /app/archverify ./cmd/archverify
+
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates sqlite-libs
+COPY --from=build /app/archverify /app/archverify
+WORKDIR /data
+ENTRYPOINT ["/app/archverify"]
+CMD ["--addr", ":8080"]
