@@ -12,7 +12,8 @@ bash build_benzhi_docker.sh <镜像名> linux/arm64
 ```
 
 镜像基于 `benzhi.Dockerfile`（与 `Dockerfile` 同源），使用
-`golang:1.26.3-bookworm` 构建、`alpine:3.20` 运行时，`CGO_ENABLED=0`，
+`docker.m.daocloud.io/library/golang:1.26.3-bookworm` 构建、
+`docker.m.daocloud.io/library/alpine:3.20` 运行时，`CGO_ENABLED=0`，
 依赖经 `goproxy.cn` 拉取并可离线构建。
 
 ## 自检契约
