@@ -9,6 +9,7 @@ type Document struct {
 	Content     string
 	ContentHash string
 	RuleSetID   string
+	RuleVersion int    // 核验所用规则集版本（去重维度之一：同原文在不同规则集/版本下分别保存）
 	Status      string // pending / verified / published / revoked
 	CreatedAt   time.Time
 	UpdatedAt   time.Time

@@ -65,7 +65,9 @@ func (s *Service) SubmitDocument(in SubmitInput, actor string) (SubmitResult, er
 		return SubmitResult{}, fmt.Errorf("get ruleset: %w", err)
 	}
 	hash := util.SHA256Hex(in.Content)
-	if existing, derr := s.store.GetDocumentByHash(hash); derr == nil {
+	// 去重范围 = (content_hash, ruleset_id, rule_version)。同一原文在不同规则集
+	// 或同一规则集的不同版本下，核验结论可能不同，必须分别保存、分别命中，不得复用。
+	if existing, derr := s.store.GetDocumentByHash(hash, ruleSetID, rs.Version); derr == nil {
 		doc, hits, _, concl, rerr := s.conclusionFor(existing.ID)
 		if rerr != nil {
 			return SubmitResult{}, rerr
@@ -79,6 +81,7 @@ func (s *Service) SubmitDocument(in SubmitInput, actor string) (SubmitResult, er
 		Content:     in.Content,
 		ContentHash: hash,
 		RuleSetID:   ruleSetID,
+		RuleVersion: rs.Version,
 		Status:      model.DocPending,
 		CreatedAt:   time.Now(),
 		UpdatedAt:   time.Now(),
