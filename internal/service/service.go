@@ -157,9 +157,8 @@ func (s *Service) ReviewHit(docID, hitID, decision, reviewer, comment string) (m
 	if err := s.store.SaveReview(r); err != nil {
 		return model.ConclusionResult{}, err
 	}
-	if decision == "confirm" || decision == "escalate" {
-		_ = s.store.MarkHitReviewed(hitID, true)
-	}
+	// 三种决策都表示该命中已被复核（结论如何由分类器裁决）。
+	_ = s.store.MarkHitReviewed(hitID, true)
 	_ = s.trail.Log(docID, audit.ActReview, reviewer, fmt.Sprintf("复核命中 %s: %s", hitID, decision))
 	allHits, _ := s.store.ListHits(docID)
 	reviews, _ := s.store.ListReviews(docID)

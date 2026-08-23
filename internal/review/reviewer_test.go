@@ -15,6 +15,9 @@ func TestDecide(t *testing.T) {
 	if r.Decision != "confirm" {
 		t.Fatal("decision")
 	}
+	if r.CreatedAt.IsZero() {
+		t.Fatal("createdAt should be set")
+	}
 	if _, err := Decide(h, "bogus", "rev", ""); err == nil {
 		t.Fatal("expected invalid decision error")
 	}
