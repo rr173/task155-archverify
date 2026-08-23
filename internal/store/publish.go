@@ -86,3 +86,15 @@ func (s *Store) NextPublishVersion(docID string) (int, error) {
 	}
 	return int(n.Int64) + 1, nil
 }
+
+// HasActivePublishVersion 报告某文档是否仍存在活动发布版本。
+func (s *Store) HasActivePublishVersion(docID string) (bool, error) {
+	var n int
+	err := s.db.QueryRow(
+		`SELECT COUNT(*) FROM publish_versions WHERE doc_id=? AND status=?`,
+		docID, model.PubActive).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("count active publish versions: %w", err)
+	}
+	return n > 0, nil
+}

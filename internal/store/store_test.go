@@ -63,4 +63,20 @@ func TestPublishVersionFlow(t *testing.T) {
 	if got.Status != model.PubRevoked {
 		t.Fatal("should be revoked")
 	}
+	// 撤销后历史版本记录应仍可列出。
+	vers, err := s.ListPublishVersions("d1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vers) != 1 || vers[0].ID != "p1" {
+		t.Fatalf("historical version not preserved: %+v", vers)
+	}
+	// 撤销后不应再有活动发布版本。
+	active, err := s.HasActivePublishVersion("d1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if active {
+		t.Fatal("should have no active version after revoke")
+	}
 }

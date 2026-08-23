@@ -224,6 +224,7 @@ func (s *Service) Publish(docID, actor string) (model.PublishVersion, error) {
 }
 
 // RevokePublish 撤销某发布版本（不可覆盖，仅改状态）。
+// 撤销后若文档已无活动发布版本，则文档状态转为 revoked；历史版本记录全部保留。
 func (s *Service) RevokePublish(versionID, actor string) error {
 	pv, err := s.store.GetPublishVersion(versionID)
 	if err != nil {
@@ -236,6 +237,15 @@ func (s *Service) RevokePublish(versionID, actor string) error {
 		return err
 	}
 	_ = s.trail.Log(pv.DocID, audit.ActRevoke, actor, fmt.Sprintf("撤销发布版本 %s", versionID))
+	// 撤销该版本后，若文档已无任何活动发布版本，则文档随之转为 revoked。
+	active, err := s.store.HasActivePublishVersion(pv.DocID)
+	if err != nil {
+		return err
+	}
+	if !active {
+		_ = s.store.UpdateDocumentStatus(pv.DocID, model.DocRevoked)
+		_ = s.trail.Log(pv.DocID, audit.ActRevoke, actor, "文档无活动发布版本，状态转为 revoked")
+	}
 	return nil
 }
 
