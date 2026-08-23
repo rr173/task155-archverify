@@ -1,6 +1,8 @@
 package store
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -18,6 +20,32 @@ func (s *Store) SaveHit(h model.Hit) error {
 		return fmt.Errorf("save hit: %w", err)
 	}
 	return nil
+}
+
+// SaveManualHit 幂等地持久化一条人工标记命中。
+// 同一文档、区间与类别的人工标记视为同一标记，重复提交时不再写入新记录，
+// 也不覆盖既有记录的复核状态。返回 found 指示是否已存在等价标记。
+func (s *Store) SaveManualHit(h model.Hit) (found bool, err error) {
+	if h.Source != "manual" {
+		return false, fmt.Errorf("save manual hit: source %q is not manual", h.Source)
+	}
+	// 人工标记以 (doc_id, start, end, category) 为业务键去重；既有则视为重复提交。
+	var existing int
+	if qerr := s.db.QueryRow(
+		`SELECT 1 FROM hits WHERE doc_id=? AND source='manual' AND start=? AND end=? AND category=? LIMIT 1`,
+		h.DocID, h.Start, h.End, h.Category).Scan(&existing); qerr == nil {
+		return true, nil
+	} else if !errors.Is(qerr, sql.ErrNoRows) {
+		return false, fmt.Errorf("check manual hit: %w", qerr)
+	}
+	if _, err := s.db.Exec(
+		`INSERT INTO hits(id,doc_id,rule_id,category,start,end,snippet,source,reviewed,created_at)
+		 VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		h.ID, h.DocID, h.RuleID, h.Category, h.Start, h.End, h.Snippet, h.Source,
+		boolToInt(h.Reviewed), h.CreatedAt.Format(time.RFC3339)); err != nil {
+		return false, fmt.Errorf("save manual hit: %w", err)
+	}
+	return false, nil
 }
 
 // ListHits 列出某文档的全部命中坐标。

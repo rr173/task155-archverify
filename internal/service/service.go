@@ -117,6 +117,8 @@ func (s *Service) conclusionFor(docID string) (model.Document, []model.Hit, []mo
 }
 
 // AddManualMark 追加人工标记并重新核验。
+// 相同文档、区间与类别的人工标记幂等：重复提交不会写入新的命中记录，
+// 既不污染既有复核结论，也不改变核验结果。
 func (s *Service) AddManualMark(docID string, mark detect.ManualMark, actor string) (model.ConclusionResult, error) {
 	doc, err := s.store.GetDocument(docID)
 	if err != nil {
@@ -130,8 +132,13 @@ func (s *Service) AddManualMark(docID string, mark detect.ManualMark, actor stri
 	if err != nil {
 		return model.ConclusionResult{}, err
 	}
+	// 仅追加本次人工标记命中（自动/例外命中已在提交时持久化，不重复写入）；
+	// 人工标记以 (doc, start, end, category) 为业务键幂等去重，避免重复提交导致结论被放大。
 	for _, h := range newHits {
-		if err := s.store.SaveHit(h); err != nil {
+		if h.Source != "manual" {
+			continue
+		}
+		if _, err := s.store.SaveManualHit(h); err != nil {
 			return model.ConclusionResult{}, err
 		}
 	}

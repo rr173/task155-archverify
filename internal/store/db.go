@@ -106,6 +106,9 @@ func (s *Store) migrate() error {
 			created_at TEXT,
 			updated_at TEXT
 		)`,
+		// 人工标记以 (doc_id, start, end, category) 为业务键去重，保证重复提交幂等。
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_hits_manual_dedup
+		 ON hits(doc_id, start, end, category) WHERE source='manual'`,
 	}
 	for _, st := range stmts {
 		if _, err := s.db.Exec(st); err != nil {
