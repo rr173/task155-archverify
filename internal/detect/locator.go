@@ -17,6 +17,8 @@ type Replacement struct {
 
 // MaskText 按命中区间生成脱敏文本与替换清单（从后向前替换，避免偏移错位）。
 // exception 类命中不脱敏，仅作为禁止标记；review 类不自动脱敏，留待复核。
+// 与 exception 区间相交的 auto/manual 命中同样跳过：例外覆盖范围保持原文，
+// 不再被自动替换。
 func MaskText(content string, hits []model.Hit, actionOf func(ruleID string) string) (string, []Replacement) {
 	type span struct {
 		start, end int
@@ -24,9 +26,13 @@ func MaskText(content string, hits []model.Hit, actionOf func(ruleID string) str
 	}
 	var spans []span
 	var reps []Replacement
+	exceptions := exceptionSpans(hits)
 	for _, h := range hits {
 		if h.Source == "exception" {
 			continue
+		}
+		if overlapsAny(h.Start, h.End, exceptions) {
+			continue // 例外覆盖范围保持原文，跳过自动替换
 		}
 		orig := content[h.Start:h.End]
 		masked := maskFor(actionOf(h.RuleID), orig)
@@ -41,6 +47,17 @@ func MaskText(content string, hits []model.Hit, actionOf func(ruleID string) str
 		out = out[:s.start] + s.repl + out[s.end:]
 	}
 	return out, reps
+}
+
+// exceptionSpans 收集 exception 来源的命中区间，供 MaskText 跳过重叠区间。
+func exceptionSpans(hits []model.Hit) []model.Hit {
+	var out []model.Hit
+	for _, h := range hits {
+		if h.Source == "exception" {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 func maskFor(action, orig string) string {
