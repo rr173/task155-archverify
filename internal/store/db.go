@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	_ "modernc.org/sqlite"
@@ -61,6 +62,7 @@ func (s *Store) migrate() error {
 			category TEXT,
 			start INTEGER,
 			end INTEGER,
+			priority INTEGER DEFAULT 0,
 			snippet TEXT,
 			source TEXT,
 			reviewed INTEGER,
@@ -112,5 +114,26 @@ func (s *Store) migrate() error {
 			return fmt.Errorf("migrate: %w", err)
 		}
 	}
+	// 兼容旧库：hits 表可能缺少 priority 列（历史 schema），按需补列。
+	if err := s.ensureColumn("hits", "priority", "INTEGER DEFAULT 0"); err != nil {
+		return fmt.Errorf("migrate hits.priority: %w", err)
+	}
 	return nil
+}
+
+// ensureColumn 在表存在但缺少某列时通过 ALTER TABLE 补列。SQLite 的
+// CREATE TABLE IF NOT EXISTS 不会给既有表加列，故迁移历史库时用此兜底。
+func (s *Store) ensureColumn(table, column, decl string) error {
+	var name string
+	err := s.db.QueryRow(
+		`SELECT name FROM pragma_table_info(?) WHERE name = ?`, table, column,
+	).Scan(&name)
+	if err == nil {
+		return nil // 列已存在
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	_, err = s.db.Exec(fmt.Sprintf(`ALTER TABLE %s ADD COLUMN %s %s`, table, column, decl))
+	return err
 }

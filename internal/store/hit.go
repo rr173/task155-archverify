@@ -10,9 +10,9 @@ import (
 // SaveHit 持久化一条命中坐标。
 func (s *Store) SaveHit(h model.Hit) error {
 	_, err := s.db.Exec(
-		`INSERT INTO hits(id,doc_id,rule_id,category,start,end,snippet,source,reviewed,created_at)
-		 VALUES(?,?,?,?,?,?,?,?,?,?)`,
-		h.ID, h.DocID, h.RuleID, h.Category, h.Start, h.End, h.Snippet, h.Source,
+		`INSERT INTO hits(id,doc_id,rule_id,category,start,end,priority,snippet,source,reviewed,created_at)
+		 VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+		h.ID, h.DocID, h.RuleID, h.Category, h.Start, h.End, h.Priority, h.Snippet, h.Source,
 		boolToInt(h.Reviewed), h.CreatedAt.Format(time.RFC3339))
 	if err != nil {
 		return fmt.Errorf("save hit: %w", err)
@@ -20,11 +20,11 @@ func (s *Store) SaveHit(h model.Hit) error {
 	return nil
 }
 
-// ListHits 列出某文档的全部命中坐标。
+// ListHits 列出某文档的全部命中坐标（按起始位置升序；同位置按 priority 降序）。
 func (s *Store) ListHits(docID string) ([]model.Hit, error) {
 	rows, err := s.db.Query(
-		`SELECT id,doc_id,rule_id,category,start,end,snippet,source,reviewed,created_at
-		 FROM hits WHERE doc_id=? ORDER BY start ASC`, docID)
+		`SELECT id,doc_id,rule_id,category,start,end,priority,snippet,source,reviewed,created_at
+		 FROM hits WHERE doc_id=? ORDER BY start ASC, priority DESC`, docID)
 	if err != nil {
 		return nil, fmt.Errorf("list hits: %w", err)
 	}
@@ -35,7 +35,7 @@ func (s *Store) ListHits(docID string) ([]model.Hit, error) {
 		var reviewed int
 		var c string
 		if err := rows.Scan(&h.ID, &h.DocID, &h.RuleID, &h.Category, &h.Start, &h.End,
-			&h.Snippet, &h.Source, &reviewed, &c); err != nil {
+			&h.Priority, &h.Snippet, &h.Source, &reviewed, &c); err != nil {
 			return nil, fmt.Errorf("scan hit: %w", err)
 		}
 		h.Reviewed = reviewed != 0

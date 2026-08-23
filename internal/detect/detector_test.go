@@ -3,6 +3,7 @@ package detect
 import (
 	"testing"
 
+	"task155-archverify/internal/model"
 	"task155-archverify/internal/rule"
 )
 
@@ -38,5 +39,36 @@ func TestManualMark(t *testing.T) {
 	}
 	if len(hits) != 1 || hits[0].Source != "manual" {
 		t.Fatalf("expected one manual hit, got %+v", hits)
+	}
+}
+
+// TestDetectSamePositionPriorityWins 验证两条规则在同一位置命中时，
+// 检测归并后仅保留 priority 更高者（结论唯一）。
+func TestDetectSamePositionPriorityWins(t *testing.T) {
+	rs := model.RuleSet{ID: "rs-test", Rules: []model.Rule{
+		{ID: "r-low", Type: "pii", Category: rule.CatPhone, Pattern: `1[3-9]\d{9}`, Action: "review", Priority: 1, Description: "低优先级"},
+		{ID: "r-high", Type: "pii", Category: rule.CatPhone, Pattern: `1[3-9]\d{9}`, Action: "mask", Priority: 99, Description: "高优先级"},
+	}}
+	content := "手机 13800138000 尾号"
+	for run := 0; run < 20; run++ {
+		hits, err := Detect("d", content, rs, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var phone []model.Hit
+		for _, h := range hits {
+			if h.RuleID == "r-low" || h.RuleID == "r-high" {
+				phone = append(phone, h)
+			}
+		}
+		if len(phone) != 1 {
+			t.Fatalf("run %d: expected exactly 1 same-position hit, got %d (%+v)", run, len(phone), phone)
+		}
+		if phone[0].RuleID != "r-high" {
+			t.Fatalf("run %d: expected r-high to win, got %s", run, phone[0].RuleID)
+		}
+		if phone[0].Priority != 99 {
+			t.Fatalf("run %d: expected priority 99, got %d", run, phone[0].Priority)
+		}
 	}
 }

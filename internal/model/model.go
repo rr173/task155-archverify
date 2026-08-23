@@ -42,6 +42,7 @@ type Hit struct {
 	Category  string
 	Start     int
 	End       int
+	Priority  int // 同位置命中按 priority 决定唯一结果
 	Snippet   string
 	Source    string // auto / manual / exception
 	Reviewed  bool
