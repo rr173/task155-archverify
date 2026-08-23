@@ -223,11 +223,19 @@ func (s *Service) Publish(docID, actor string) (model.PublishVersion, error) {
 	return pv, nil
 }
 
-// RevokePublish 撤销某发布版本（不可覆盖，仅改状态）。
-func (s *Service) RevokePublish(versionID, actor string) error {
+// RevokePublish 撤销某文档的某发布版本（不可覆盖，仅改状态）。
+// 跨文档操作必须失败并保持原版本 active：versionID 必须归属 docID。
+func (s *Service) RevokePublish(docID, versionID, actor string) error {
+	if docID == "" || versionID == "" {
+		return model.ErrInvalidInput
+	}
 	pv, err := s.store.GetPublishVersion(versionID)
 	if err != nil {
 		return err
+	}
+	if pv.DocID != docID {
+		// 归属不匹配：返回客户端错误，绝不改状态，保持 active。
+		return model.ErrForbidden
 	}
 	if pv.Status == model.PubRevoked {
 		return model.ErrConflict

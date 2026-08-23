@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"task155-archverify/internal/detect"
@@ -187,8 +188,15 @@ func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRevoke(w http.ResponseWriter, r *http.Request) {
-	if err := s.svc.RevokePublish(r.PathValue("vid"), "api"); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	if err := s.svc.RevokePublish(r.PathValue("id"), r.PathValue("vid"), "api"); err != nil {
+		status := http.StatusBadRequest
+		switch {
+		case errors.Is(err, model.ErrNotFound):
+			status = http.StatusNotFound
+		case errors.Is(err, model.ErrForbidden), errors.Is(err, model.ErrConflict):
+			status = http.StatusForbidden
+		}
+		writeJSON(w, status, map[string]any{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "revoked"})

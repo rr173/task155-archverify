@@ -52,6 +52,51 @@ func TestForbidBlocksPublish(t *testing.T) {
 	}
 }
 
+// TestRevokeRejectsCrossDocument 确保撤销接口收到其他文档的发布版本 ID 时，
+// 返回客户端错误并保持原版本 active。
+func TestRevokeRejectsCrossDocument(t *testing.T) {
+	svc := newTestSvc(t)
+	docA, err := svc.SubmitDocument(SubmitInput{Title: "A", Content: "联系 13800138000"}, "tester")
+	if err != nil {
+		t.Fatal(err)
+	}
+	docB, err := svc.SubmitDocument(SubmitInput{Title: "B", Content: "另一文档 13900139000"}, "tester")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pvA, err := svc.Publish(docA.Doc.ID, "tester")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pvB, err := svc.Publish(docB.Doc.ID, "tester")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 用 B 的版本 ID 去 A 的文档下撤销：必须失败。
+	if err := svc.RevokePublish(docA.Doc.ID, pvB.ID, "tester"); err == nil {
+		t.Fatal("cross-document revoke should fail")
+	}
+
+	// B 的版本仍须 active。
+	gotB, err := svc.store.GetPublishVersion(pvB.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotB.Status != model.PubActive {
+		t.Fatalf("version B status changed to %s; must stay active", gotB.Status)
+	}
+
+	// 同文档撤销应成功。
+	if err := svc.RevokePublish(docA.Doc.ID, pvA.ID, "tester"); err != nil {
+		t.Fatalf("own revoke failed: %v", err)
+	}
+	gotA, _ := svc.store.GetPublishVersion(pvA.ID)
+	if gotA.Status != model.PubRevoked {
+		t.Fatalf("version A status %s; expected revoked", gotA.Status)
+	}
+}
+
 func TestDedup(t *testing.T) {
 	svc := newTestSvc(t)
 	if _, err := svc.SubmitDocument(SubmitInput{Content: "重复内容 13800138000"}, "t"); err != nil {
