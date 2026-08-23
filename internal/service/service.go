@@ -56,6 +56,13 @@ func (s *Service) SubmitDocument(in SubmitInput, actor string) (SubmitResult, er
 	if in.Content == "" {
 		return SubmitResult{}, model.ErrInvalidInput
 	}
+	// 提前校验随文档提交的人工标记区间，非法区间直接返回客户端错误，
+	// 不写入任何命中（也不会落库文档）。
+	for _, mk := range in.Marks {
+		if err := detect.ValidateManualMark(in.Content, mk); err != nil {
+			return SubmitResult{}, err
+		}
+	}
 	ruleSetID := in.RuleSetID
 	if ruleSetID == "" {
 		ruleSetID = s.defaultRuleSetID
@@ -120,6 +127,10 @@ func (s *Service) conclusionFor(docID string) (model.Document, []model.Hit, []mo
 func (s *Service) AddManualMark(docID string, mark detect.ManualMark, actor string) (model.ConclusionResult, error) {
 	doc, err := s.store.GetDocument(docID)
 	if err != nil {
+		return model.ConclusionResult{}, err
+	}
+	// 提前校验区间，非法区间直接返回客户端错误，绝不进入检测/写入路径。
+	if err := detect.ValidateManualMark(doc.Content, mark); err != nil {
 		return model.ConclusionResult{}, err
 	}
 	rs, err := s.store.GetRuleSet(doc.RuleSetID)

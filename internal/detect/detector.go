@@ -14,8 +14,33 @@ type ManualMark struct {
 	Comment  string
 }
 
+// ValidateManualMark 校验人工标记区间是否落在文档边界内且语义合法。
+// 非法区间（负下标、逆序、超出 content 长度、零长度）返回 ErrInvalidInput，
+// 由调用方据此向客户端返回 4xx，且不写入任何命中。
+func ValidateManualMark(content string, mk ManualMark) error {
+	n := len(content)
+	if mk.Start < 0 || mk.End < 0 {
+		return model.ErrInvalidInput
+	}
+	if mk.Start > mk.End {
+		return model.ErrInvalidInput
+	}
+	if mk.Start >= n || mk.End > n {
+		return model.ErrInvalidInput
+	}
+	if mk.Start == mk.End {
+		return model.ErrInvalidInput
+	}
+	return nil
+}
+
 // Detect 在文档内容上运行规则 + 例外 + 人工标记，产出命中坐标列表。
 func Detect(docID, content string, rs model.RuleSet, marks []ManualMark) ([]model.Hit, error) {
+	for _, mk := range marks {
+		if err := ValidateManualMark(content, mk); err != nil {
+			return nil, err
+		}
+	}
 	compiled, err := rule.CompileRules(rs.Rules)
 	if err != nil {
 		return nil, err
